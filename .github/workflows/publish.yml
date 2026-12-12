@@ -1,0 +1,49 @@
+name: KBC publish (YouTube upload + Instagram/Facebook cross-post)
+
+on:
+  push:
+    branches: [main]
+    paths: ["queue/**", "reels/**"]
+  schedule:
+    - cron: "*/30 * * * *"   # every 30 min: catch Shorts that just went public
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: kbc-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+      META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests==2.32.3
+      - name: Upload queued videos to YouTube
+        if: env.YT_REFRESH_TOKEN != ''
+        run: python scripts/kbc.py upload
+      - name: Cross-post public Shorts to Instagram + Facebook
+        if: env.YT_REFRESH_TOKEN != '' && env.META_PAGE_TOKEN != ''
+        run: python scripts/kbc.py crosspost
+      - name: Not set up yet
+        if: env.YT_REFRESH_TOKEN == '' || env.META_PAGE_TOKEN == ''
+        run: echo "Secrets missing - add YT_* and META_PAGE_TOKEN in Settings > Secrets > Actions."
+      - name: Save state
+        run: |
+          git config user.name "kbc-bot"
+          git config user.email "kbc-bot@users.noreply.github.com"
+          git add queue state
+          git diff --cached --quiet || (git commit -m "kbc-bot: update publish state" && git push)
