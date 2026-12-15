@@ -17,6 +17,7 @@ jobs:
       YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
       YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
       YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+      META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
@@ -27,3 +28,6 @@ jobs:
       - name: Audit (report only; opens a GitHub issue if something needs you)
         if: env.YT_REFRESH_TOKEN != ''
         run: python scripts/kbc.py audit
+      - name: Meta connection check (read only)
+        if: env.META_PAGE_TOKEN != ''
+        run: python scripts/kbc.py metacheck

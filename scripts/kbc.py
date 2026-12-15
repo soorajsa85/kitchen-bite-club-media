@@ -253,6 +253,45 @@ def open_issue(title, body):
                   json={"title": full, "body": body, "labels": ["kbc-bot"]}, headers=h, timeout=30)
 
 
+def meta_health():
+    """Read-only Meta check. Returns problem rows (never posts anything)."""
+    if not os.environ.get("META_PAGE_TOKEN"):
+        return [("Facebook/Instagram", "META_PAGE_TOKEN secret is missing", "Add it in repo Settings > Secrets")]
+    rows = []
+    try:
+        page = graph("GET", FB_PAGE, fields="name")
+        ig = graph("GET", IG_USER, fields="username")
+        log(f"meta: page '{page.get('name')}' and Instagram @{ig.get('username')} reachable")
+        tok = meta_token()
+        d = requests.get(f"{GRAPH}/debug_token", params={"input_token": tok, "access_token": tok},
+                         timeout=30).json().get("data", {})
+        now = time.time()
+        for key, what in (("expires_at", "Token"), ("data_access_expires_at", "Data access")):
+            t = d.get(key) or 0
+            if t:
+                days = int((t - now) / 86400)
+                log(f"meta: {what} expires in {days} days")
+                if days < 21:
+                    rows.append(("Facebook/Instagram", f"{what} expires in {days} days",
+                                 "Re-run Graph API Explorer > Generate Access Token for Kitchen Bite Club Publisher, then refresh META_PAGE_TOKEN"))
+            elif key == "expires_at":
+                log("meta: token never expires")
+        if not d.get("is_valid", True):
+            rows.append(("Facebook/Instagram", "Meta token is no longer valid", "Create a new Page token"))
+    except Exception as e:  # report, don't crash the audit
+        rows.append(("Facebook/Instagram", f"Meta check failed: {str(e)[:150]}", "Check META_PAGE_TOKEN"))
+    return rows
+
+
+def cmd_metacheck():
+    rows = meta_health()
+    for r in rows:
+        log(" | ".join(r))
+    if rows:
+        sys.exit(1)
+    log("metacheck: all green")
+
+
 def cmd_audit():
     tok = yt_token()
     up = requests.get("https://www.googleapis.com/youtube/v3/channels",
@@ -287,6 +326,7 @@ def cmd_audit():
         if s.get("privacyStatus") == "public" and vid in queued and not (
                 state["posted"].get(vid, {}).get("ig") and state["posted"].get(vid, {}).get("fb")):
             rows.append((t, "Public on YouTube but not yet on Instagram/Facebook", "Check the cross-post run"))
+    rows += meta_health()
     if rows:
         body = "| Video | Issue | Suggested fix |\n|---|---|---|\n" + "\n".join(
             f"| {a} | {b} | {c} |" for a, b, c in rows)
@@ -298,4 +338,4 @@ def cmd_audit():
 
 
 if __name__ == "__main__":
-    {"upload": cmd_upload, "crosspost": cmd_crosspost, "audit": cmd_audit}[sys.argv[1]]()
+    {"upload": cmd_upload, "crosspost": cmd_crosspost, "audit": cmd_audit, "metacheck": cmd_metacheck}[sys.argv[1]]()
