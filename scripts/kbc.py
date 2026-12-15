@@ -208,8 +208,32 @@ def cmd_crosspost():
     if not todo:
         log("crosspost: nothing new")
         return
-    yt = yt_status(yt_token(), [i["yt_id"] for i in todo])
+    tok = yt_token()
+    yt = yt_status(tok, [i["yt_id"] for i in todo])
     ready = [i for i in todo if yt.get(i["yt_id"], {}).get("status", {}).get("privacyStatus") == "public"]
+    # Same-hour posting: if nothing is public yet but a queued Short is scheduled to go
+    # public within WAIT_MIN minutes, wait for it (GitHub jobs may run up to 6 h).
+    wait_min = int(os.environ.get("WAIT_MIN", "0"))
+    if not ready and wait_min:
+        now = dt.datetime.now(dt.timezone.utc)
+        due = []
+        for i in todo:
+            pa = yt.get(i["yt_id"], {}).get("status", {}).get("publishAt")
+            if pa:
+                when = dt.datetime.fromisoformat(pa.replace("Z", "+00:00"))
+                if now < when <= now + dt.timedelta(minutes=wait_min):
+                    due.append(when)
+        if due:
+            first = min(due)
+            secs = (first - now).total_seconds() + 120
+            log(f"crosspost: waiting {int(secs // 60)} min for release at {first:%H:%M} UTC")
+            time.sleep(secs)
+            for _ in range(10):  # YouTube can take a few minutes to flip to public
+                yt = yt_status(yt_token(), [i["yt_id"] for i in todo])
+                ready = [i for i in todo if yt.get(i["yt_id"], {}).get("status", {}).get("privacyStatus") == "public"]
+                if ready:
+                    break
+                time.sleep(60)
     if not ready:
         log("crosspost: nothing public yet")
         return

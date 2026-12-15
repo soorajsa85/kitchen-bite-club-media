@@ -6,7 +6,11 @@ on:
     paths: ["queue/**", "reels/**"]
   schedule:
     - cron: "*/30 * * * *"   # every 30 min: catch Shorts that just went public
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      wait_minutes:
+        description: "Wait up to this many minutes for a scheduled Short to go public, then post it"
+        default: "0"
 
 permissions:
   contents: write
@@ -19,13 +23,14 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 240
     env:
       YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
       YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
       YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
       META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      WAIT_MIN: ${{ github.event.inputs.wait_minutes || '0' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
