@@ -143,8 +143,27 @@ def cmd_upload():
 
 
 # ---------------------------------------------------------------- Meta
+_PAGE_TOKEN = None
+
+
 def meta_token():
-    return os.environ["META_PAGE_TOKEN"]
+    """Page token for the Kitchen Bite Club Page. META_PAGE_TOKEN may hold either the
+    Page token itself or the long-lived user token; in the latter case the Page token
+    is looked up from it (both never expire)."""
+    global _PAGE_TOKEN
+    if _PAGE_TOKEN:
+        return _PAGE_TOKEN
+    tok = os.environ["META_PAGE_TOKEN"].strip()
+    r = requests.get(f"{GRAPH}/me/accounts", params={"fields": "id,access_token", "access_token": tok},
+                     timeout=30)
+    if r.ok:
+        for a in r.json().get("data", []):
+            if a.get("id") == FB_PAGE and a.get("access_token"):
+                _PAGE_TOKEN = a["access_token"]
+                log("meta: using Page token derived from the saved user token")
+                return _PAGE_TOKEN
+    _PAGE_TOKEN = tok  # already a Page token
+    return _PAGE_TOKEN
 
 
 def graph(method, path, **params):
@@ -285,6 +304,7 @@ def meta_health():
     try:
         page = graph("GET", FB_PAGE, fields="name")
         ig = graph("GET", IG_USER, fields="username")
+        graph("GET", f"{FB_PAGE}/posts", fields="id", limit=1)  # needs a real Page token
         log(f"meta: page '{page.get('name')}' and Instagram @{ig.get('username')} reachable")
         tok = meta_token()
         d = requests.get(f"{GRAPH}/debug_token", params={"input_token": tok, "access_token": tok},
