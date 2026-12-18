@@ -292,6 +292,10 @@ def open_issue(title, body):
         if i["title"] == full:
             requests.post(i["comments_url"], json={"body": body}, headers=h, timeout=30)
             return
+    # one open audit issue at a time: close yesterday's when today's opens
+    for i in existing if isinstance(existing, list) else []:
+        if i["title"].startswith("[KBC] Daily audit"):
+            requests.patch(i["url"], json={"state": "closed", "state_reason": "completed"}, headers=h, timeout=30)
     requests.post(f"https://api.github.com/repos/{repo}/issues",
                   json={"title": full, "body": body, "labels": ["kbc-bot"]}, headers=h, timeout=30)
 
@@ -358,6 +362,8 @@ def cmd_audit():
             continue
         t = sn.get("title", "")
         d = (sn.get("description", "") + " ").lower()
+        # label-check tips ("some yoghurts contain gelatine") are advice, not ingredients
+        d = "\n".join(l for l in d.split("\n") if "label" not in l)
         if queued.get(vid, {}).get("synthetic") and not s.get("containsSyntheticMedia"):
             rows.append((t, "Realistic AI visuals but YouTube's 'Altered or synthetic' is No",
                          "Owner decides: YouTube requires disclosure of realistic AI content"))
